@@ -1,6 +1,5 @@
-// Orca's plugin API cannot read the selection in a chat, draw next to it, or write into the message box, so a small Mac helper
-// does that. This worker builds it from helper/*.swift on this Mac (nothing is downloaded), starts it, and starts it again if it
-// crashes. The helper watches this process and ends with it: it runs only while Orca is open and the plugin is on.
+// Orca's plugin API cannot read chat selections or write into the composer.
+// The platform helper provides those actions and runs only while the worker lives.
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -21,21 +20,26 @@ const WORDS = {
     building: ['Annotate: getting ready…', 'Building the helper, this takes a few seconds.'],
     failed: ['Annotate: could not be built', 'Click to try again. The reason is in: orca plugin logs elio2000.annotate'],
     permission: ['Annotate: needs permission', 'Turn on “Annotate Replies” in System Settings → Privacy & Security → Accessibility. Already on? Click to be asked again.'],
+    linux: ['Annotate: setup needed', 'Check X11/XWayland, Python 3, GTK 3, AT-SPI and python3-xlib. Click to retry.'],
     ready: 'Annotate Replies is on. Select part of a reply and press “Annotate”.',
-    mac: 'Annotate Replies works on macOS 14 or later only.'
+    mac: 'Annotate Replies requires Linux with X11/XWayland or macOS 14 or later.'
   },
   zh: {
     tools: ['批注：缺命令行工具', '批注的小程序要在你的电脑上现编译，需要苹果的命令行工具。点一下安装。'],
     building: ['批注：准备中…', '正在编译小程序，要几秒。'],
     failed: ['批注：没编译成功', '点一下重试。原因看：orca plugin logs elio2000.annotate'],
     permission: ['批注：缺权限', '在「系统设置 → 隐私与安全性 → 辅助功能」里打开「Annotate Replies」。已经开了还这样，就点一下，让系统重新问。'],
+    linux: ['批注：需要设置', '请检查 X11/XWayland、Python 3、GTK 3、AT-SPI 和 python3-xlib，点击重试。'],
     ready: '批注在用：选中回复里的一段，点旁边的「批注」。',
-    mac: '批注只能在 macOS 14 及以上用。'
+    mac: '批注需要 Linux（X11/XWayland）或 macOS 14 及以上。'
   }
 }
 
 export default async function activate(orca) {
-  const zh = await run('/usr/bin/defaults', ['read', '-g', 'AppleLanguages']).then((r) => /^\W*zh/.test(r.stdout), () => false)
+  const linux = process.platform === 'linux'
+  const zh = linux
+    ? (process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '').startsWith('zh')
+    : await run('/usr/bin/defaults', ['read', '-g', 'AppleLanguages']).then((r) => /^\W*zh/.test(r.stdout), () => false)
   const words = zh ? WORDS.zh : WORDS.en
   let state = 'building', askAgain = () => {}
 
@@ -46,6 +50,8 @@ export default async function activate(orca) {
     const tone = next === 'building' ? 'neutral' : 'warning'
     orca.host.call('statusBar.update', { id: 'annotate', visible: Boolean(text), ...(text ? { text, tooltip, tone } : {}) }).catch((e) => orca.log(`status bar: ${e.message}`))
   }
+
+  if (linux) return startLinux(orca, show, words)
 
   orca.commands.register('annotate.check', () => {
     if (state === 'tools') spawn('/usr/bin/xcode-select', ['--install'], { stdio: 'ignore' })
@@ -138,4 +144,49 @@ function keepRunning(app, log) {
     tries = 0
     return run('/usr/bin/pkill', ['-f', `MacOS/annotate --owner ${process.pid}$`]).catch(() => {})
   }
+}
+
+// The worker owns the write end of the helper's stdin. Even a hard worker exit
+// closes it, so the desktop listener cannot outlive the plugin.
+async function startLinux(orca, show, words) {
+  // Orca filters DISPLAY and XAUTHORITY out of the plugin host environment.
+  // Ask the local user manager only for the two X11 connection settings.
+  const env = { ...process.env, GDK_BACKEND: 'x11' }
+  if (!env.DISPLAY) {
+    const args = ['--user', '--quiet', '--pipe', '--wait', '/usr/bin/printenv', '-0', 'DISPLAY', 'XAUTHORITY']
+    const result = await run('systemd-run', args, { timeout: 5000 }).catch((e) => e)
+    const [display, authority] = (result.stdout || '').split('\0')
+    if (display?.startsWith(':')) env.DISPLAY = display
+    if (authority) env.XAUTHORITY = authority
+  }
+  let child, ready = false, tries = 0
+
+  function launch() {
+    if (child) return
+    const born = Date.now()
+    child = spawn('/usr/bin/python3', ['-B', path.join(SOURCES, 'linux.py')], { env })
+    child.stdout.once('data', () => {
+      ready = true
+      show('ready')
+      orca.log('Linux helper ready')
+    })
+    child.stderr.on('data', (data) => orca.log(data.toString().trim()))
+    child.on('error', (error) => orca.log(error.message))
+    child.on('close', () => {
+      child = undefined
+      if (Date.now() - born > 600_000) tries = 0
+      if (ready && ++tries <= 5) setTimeout(launch, 1000)
+      else show('linux')
+      ready = false
+    })
+  }
+
+  orca.commands.register('annotate.check', () => {
+    if (!child) {
+      tries = 0
+      launch()
+    }
+    return ready ? words.ready : words.linux[1]
+  })
+  launch()
 }

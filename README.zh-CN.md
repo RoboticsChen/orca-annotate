@@ -6,13 +6,28 @@
 
 ![选中一句，上方的小框里写意见；前一条批注已经是输入框里的小标签](assets/zh-1.png)
 
-- **批注不占地方。** 在输入框里是一个小标签，不是一大段引用。鼠标停上去能看引用和你写的意见，发出去以后停在消息里的卡片上也一样。
+- **批注不占地方。** 在输入框里是一个小标签，不是一大段引用。macOS 上鼠标停上去能看引用和你写的意见，发出去以后停在消息里的卡片上也一样。
 - **引用和意见都会送到。** 每个标签是一个小文本文件，Claude 收到消息时会自己读。
-- **代替「添加到聊天」。** 在对话里选中文字，旁边出现的是「批注」；别的地方照旧是 Orca 自己的按钮。
+- **macOS 上代替「添加到聊天」。** 在对话里选中文字，旁边出现的是「批注」；别的地方照旧是 Orca 自己的按钮。
 
 回车保存，⇧回车换行，Esc 不要了。
 
-## 安装
+## Linux（X11 和 XWayland）
+
+需要 Orca 1.4.312 及以上版本和本地 X11 或 XWayland 会话。Debian 或 Ubuntu 上运行
+
+```sh
+sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core python3-xlib
+orca plugin install Elio2000/orca-annotate
+```
+
+在原生聊天里选中回复，点击指针旁的「批注」。浮窗跟随 Orca 配色。Linux 保留「添加到聊天」和 Orca 自带的文件预览。
+
+[助手](helper/linux.py)通过 AT-SPI 和 X11 主选区读取引用，批注文件在 `~/.orca-annotate/notes` 保留 90 天，模型需要能读取这些文件。助手只向原 Orca 窗口粘贴，尽量恢复剪贴板的纯文本，其他格式可能丢失。焦点变化时可手动粘贴已复制的批注。
+
+如果没有按钮，设置环境变量 `ACCESSIBILITY_ENABLED=1`，用 `--force-renderer-accessibility` 重启 Orca。Wayland 下加上 `--ozone-platform=x11`。显示设置缺失时，助手从 systemd 用户会话获取。
+
+## macOS 安装
 
 需要 macOS 14 以上、Orca 1.4.312 以上，和苹果的命令行工具（`xcode-select --install`）。
 
@@ -27,7 +42,7 @@ Orca 会列出这个插件能做什么，请你批准。之后：
 
 缺什么，Orca 的状态栏会说，点一下去补。
 
-## 它能看到什么、做什么
+## macOS 助手能看到什么、做什么
 
 Orca 给插件的接口读不了对话里选中的字，不能在旁边画东西，也写不进输入框。所以插件带着一个小程序（源码在 [`helper/`](helper)）从外面做这三件事。它因此需要「辅助功能」权限。这个权限很大，所以说清楚它拿来做什么：
 
@@ -52,7 +67,7 @@ Orca 给插件的接口读不了对话里选中的字，不能在旁边画东西
 ```sh
 orca plugin uninstall elio2000.annotate
 rm -rf ~/.orca-annotate
-tccutil reset Accessibility io.github.elio2000.orca-annotate
+tccutil reset Accessibility io.github.elio2000.orca-annotate  # macOS
 ```
 
 这是社区插件，和 Orca、Claude 的公司没有关系。MIT 许可。

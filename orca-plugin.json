@@ -4,7 +4,7 @@
   "id": "annotate",
   "name": "Annotate Replies",
   "version": "1.0.0",
-  "description": "Select part of a reply, write a note next to it, and it becomes a tag in the message box. Collect several, then send them together. macOS only. 划词批注：在回复里选中一段，旁边写意见，变成输入框里的小标签，攒几条一起发。",
+  "description": "Select part of a reply, write a note next to it, and it becomes a tag in the message box. Collect several, then send them together. macOS and Linux (X11/XWayland). 划词批注：在回复里选中一段，旁边写意见，变成输入框里的小标签，攒几条一起发。",
   "license": "MIT",
   "icon": "assets/icon.png",
   "cover": {

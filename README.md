@@ -6,13 +6,28 @@ Select part of a reply, write a note next to it, and it becomes a tag in the mes
 
 ![A sentence is selected and a small box above it holds the note; an earlier note is a tag in the message box](assets/en-1.png)
 
-- **Notes stay small.** In the message box a note is a tag, not a block of quoted text. Rest the pointer on it to read the quote and what you wrote. The cards in a sent message work the same way.
+- **Notes stay small.** In the message box a note is a tag, not a block of quoted text. On macOS, rest the pointer on it to read the quote and what you wrote. The cards in a sent message work the same way.
 - **The agent gets both.** Each tag is a small text file with the quote and your note. Claude reads it by itself when the message arrives.
-- **It replaces "Add to chat".** In a chat, the button that comes up next to a selection is "Annotate". Everywhere else Orca's own button stays.
+- **On macOS it replaces "Add to chat".** In a chat, the button that comes up next to a selection is "Annotate". Everywhere else Orca's own button stays.
 
 Return saves, Shift+Return starts a new line, Esc throws the note away.
 
-## Install
+## Linux (X11 and XWayland)
+
+Requires Orca 1.4.312+ and a local X11 or XWayland session. On Debian or Ubuntu:
+
+```sh
+sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core python3-xlib
+orca plugin install Elio2000/orca-annotate
+```
+
+Select a reply in native chat and click **Annotate** by the pointer. The popup follows Orca’s colors. Linux keeps “Add to chat” and uses Orca’s file preview.
+
+The [helper](helper/linux.py) reads the chat selection through AT-SPI and X11 PRIMARY. It saves notes in `~/.orca-annotate/notes` for 90 days. The agent needs access to these files. Paste targets the original Orca window and restores plain clipboard text when possible. Other formats may be lost. If focus changes, paste the copied note yourself.
+
+If the button is missing, restart Orca with `ACCESSIBILITY_ENABLED=1` and `--force-renderer-accessibility`. On Wayland add `--ozone-platform=x11`. The helper uses the systemd user display when Orca omits it.
+
+## Install on macOS
 
 You need macOS 14 or later, Orca 1.4.312 or later, and Apple's Command Line Tools (`xcode-select --install`).
 
@@ -27,7 +42,7 @@ Orca shows what the plugin can do and asks you to approve it. Then:
 
 If something is missing, Orca's status bar says what. Click it for the next step.
 
-## What it can see and do
+## What the macOS helper can see and do
 
 Orca's plugin API cannot read the selection in a chat, draw next to it, or write into the message box. So the plugin brings a small Mac program, in [`helper/`](helper), that does these three things from outside. That is why it needs the accessibility permission, which is a broad one, so here is exactly what it does with it:
 
@@ -52,12 +67,13 @@ Everything it keeps is in `~/.orca-annotate`: the notes (removed after 90 days),
 ```sh
 orca plugin uninstall elio2000.annotate
 rm -rf ~/.orca-annotate
-tccutil reset Accessibility io.github.elio2000.orca-annotate
+tccutil reset Accessibility io.github.elio2000.orca-annotate  # macOS
 ```
 
 ## Work on it
 
 ```sh
+/usr/bin/python3 -B test/linux.py  # Linux
 node --test test/logic.test.mjs   # the rules, a few seconds
 node test/plugin.mjs              # installs, builds, crashes, turns off and on, in a separate hidden Orca
 node test/try.mjs en              # everything with a real mouse, in a separate Orca; takes over the screen for 90 s
